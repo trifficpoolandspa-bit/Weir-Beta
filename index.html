@@ -846,5 +846,24 @@ function addPasswordReveals(){
 document.addEventListener('DOMContentLoaded', addPasswordReveals);
 addPasswordReveals();
 </script>
+<script>
+// Portrait only (Nov 15). The manifest locks the installed app; this holds it wherever the
+// browser allows a lock, and tries again when the app comes back to the front or is first touched
+(function(){
+  const lock = ()=>{ try{ if(screen.orientation && screen.orientation.lock) screen.orientation.lock('portrait').catch(()=>{}); }catch(e){} };
+  lock();
+  document.addEventListener('visibilitychange', ()=>{ if(!document.hidden) lock(); });
+  window.addEventListener('pageshow', lock);
+  window.addEventListener('orientationchange', lock);
+  document.addEventListener('touchstart', lock, {once: true, passive: true});
+})();
+</script>
+<style id="upright-style">
+/* Phone held sideways (Nov 16): the app can't be locked on every phone, so sideways it is covered */
+#uprightCover{display:none;position:fixed;inset:0;z-index:2147483647;background:#114B4F;color:#fff;align-items:center;justify-content:center;flex-direction:column;gap:10px;text-align:center;font:600 20px/1.3 -apple-system,system-ui,sans-serif;padding:20px;}
+#uprightCover span{font-size:44px;line-height:1;}
+@media (orientation: landscape) and (max-height: 520px) and (pointer: coarse){ #uprightCover{display:flex;} }
+</style>
+<div id="uprightCover" aria-hidden="true"><span>&#128241;</span>Turn your phone upright</div>
 </body>
 </html>
