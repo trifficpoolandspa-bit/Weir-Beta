@@ -2365,7 +2365,9 @@ function pdExtraTag(li, onRemove){
     const x = document.createElement('button');
     x.type = 'button';
     x.className = 'pd-xtag-x';
-    x.textContent = '\u00d7';
+    // A bin, since this takes the item away (Dec 7)
+    x.innerHTML = '<svg class="weir-bin" viewBox="0 0 24 24" aria-hidden="true" style="width:13px;height:13px;display:block;">'
+      + '<path d="M4 7h16M10 11v6M14 11v6M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-12M9 7V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v3" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>';
     x.title = 'Take this off';
     x.setAttribute('aria-label', 'Take ' + txt.textContent + ' off');
     x.addEventListener('click', ev=>{ ev.stopPropagation(); onRemove(); });
@@ -2394,20 +2396,71 @@ function pdOpenExtraWork(e, name, onDone){
   box.innerHTML = '<h3 style="font-size:16px;margin:0 0 4px;"></h3>'
     + '<p style="font-size:12.5px;color:var(--muted);margin:0 0 10px;">Each item shows on the job in the app with a box to tick, like a work order\u2019s items.</p>'
     + '<div data-list></div>'
-    + '<div style="display:flex;gap:8px;margin-top:12px;"><input type="text" data-new placeholder="Search Products & Services or type a new item\u2026" style="flex:1;" autocomplete="off">'
+    + '<div style="display:flex;gap:8px;margin-top:12px;position:relative;"><div data-newwrap style="position:relative;flex:1;min-width:0;display:flex;">'
+    + '<input type="text" data-new placeholder="Search Products & Services or type a new item\u2026" style="flex:1;min-width:0;" autocomplete="off">'
+    + '<div data-sug style="display:none;position:absolute;left:0;right:0;top:100%;z-index:45;background:#fff;'
+    + 'border:1px solid var(--line);border-radius:10px;margin-top:4px;box-shadow:0 6px 18px rgba(15,46,46,0.18);max-height:232px;overflow-y:auto;"></div></div>'
     + '<button type="button" class="btn btn-ghost" data-add style="width:auto;flex:0 0 auto;padding:6px 12px;font-size:12.5px;">Add</button></div>'
-    + '<datalist id="pdExtraSuggestions"></datalist>'
     + '<div class="btn-row" style="margin-top:14px;"><button type="button" class="btn btn-primary" data-done>Done</button><button type="button" class="btn btn-ghost" data-cancel>Cancel</button></div>';
   box.querySelector('h3').textContent = 'Extra work for ' + name;
   overlay.appendChild(box);
   document.body.appendChild(overlay);
   const listEl = box.querySelector('[data-list]');
   const input = box.querySelector('[data-new]');
-  const dl = box.querySelector('datalist');
-  (productsServices || []).filter(p => p && String(p.name || '').trim() && (p.category || '') !== 'chemicals')
-    .slice().sort((a, b) => String(a.name).localeCompare(String(b.name), undefined, {sensitivity: 'base'}))
-    .forEach(p => { const o = document.createElement('option'); o.value = p.name; dl.appendChild(o); });
-  input.setAttribute('list', 'pdExtraSuggestions');
+  // A list of our own under the box (Dec 7). The browser's own datalist showed
+  // nothing at all on a phone, and no prices anywhere.
+  const sug = box.querySelector('[data-sug]');
+  const pool = ()=> (productsServices || []).filter(p => p && String(p.name || '').trim() && (p.category || '') !== 'chemicals')
+    .slice().sort((a, b) => String(a.name).localeCompare(String(b.name), undefined, {sensitivity: 'base'}));
+  let sugAt = -1;
+  const hideSug = ()=>{ sug.style.display = 'none'; sug.innerHTML = ''; sugAt = -1; };
+  const markSug = ()=>{ [...sug.children].forEach((el, i)=>{ el.style.background = i === sugAt ? 'var(--teal-pale)' : ''; }); };
+  const takeSug = p =>{ input.value = p.name; hideSug(); input.focus(); };
+  const showSug = ()=>{
+    const t = input.value.trim().toLowerCase();
+    const already = new Set(items.map(li => String(li.description || '').toLowerCase()));
+    let list = pool().filter(p => !already.has(String(p.name).toLowerCase()));
+    if(t){
+      list = list.filter(p => String(p.name).toLowerCase().indexOf(t) !== -1);
+      list.sort((a, b)=>{
+        const as = String(a.name).toLowerCase().startsWith(t) ? 0 : 1, bs = String(b.name).toLowerCase().startsWith(t) ? 0 : 1;
+        return as - bs || String(a.name).localeCompare(String(b.name));
+      });
+    }
+    list = list.slice(0, 8);
+    sug.innerHTML = '';
+    sugAt = -1;
+    if(!list.length){ hideSug(); return; }
+    list.forEach(p=>{
+      const opt = document.createElement('div');
+      opt.dataset.sugItem = p.name;
+      opt.style.cssText = 'display:flex;align-items:center;gap:10px;padding:10px 12px;font-size:13.5px;cursor:pointer;border-bottom:1px solid var(--line);';
+      const nm = document.createElement('span');
+      nm.style.cssText = 'flex:1;min-width:0;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;';
+      nm.textContent = p.name;
+      opt.appendChild(nm);
+      const has = p.price !== undefined && p.price !== null && String(p.price).trim() !== '';
+      const pr = document.createElement('span');
+      pr.style.cssText = "flex-shrink:0;font-size:12.5px;color:var(--muted);font-family:'JetBrains Mono',monospace;";
+      pr.textContent = has ? money(p.price) : 'No price';
+      opt.appendChild(pr);
+      opt.addEventListener('mouseenter', ()=>{ sugAt = [...sug.children].indexOf(opt); markSug(); });
+      opt.addEventListener('mousedown', e=>{ e.preventDefault(); takeSug(p); });
+      sug.appendChild(opt);
+    });
+    sug.style.display = 'block';
+  };
+  input.addEventListener('focus', showSug);
+  input.addEventListener('input', showSug);
+  input.addEventListener('blur', ()=> setTimeout(hideSug, 120));
+  input.addEventListener('keydown', ev=>{
+    if(sug.style.display === 'none') return;
+    const n = sug.children.length;
+    if(ev.key === 'ArrowDown'){ ev.preventDefault(); sugAt = (sugAt + 1) % n; markSug(); sug.children[sugAt].scrollIntoView({block: 'nearest'}); }
+    else if(ev.key === 'ArrowUp'){ ev.preventDefault(); sugAt = (sugAt - 1 + n) % n; markSug(); sug.children[sugAt].scrollIntoView({block: 'nearest'}); }
+    else if(ev.key === 'Enter' && sugAt >= 0){ ev.preventDefault(); input.value = sug.children[sugAt].dataset.sugItem; hideSug(); }
+    else if(ev.key === 'Escape'){ hideSug(); }
+  });
   const money = v => { const n = parseFloat(v); return isFinite(n) && String(v).trim() !== '' ? '$' + (Math.round(n * 100) / 100).toLocaleString(undefined, {minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2}) : ''; };
   const draw = ()=>{
     listEl.innerHTML = '';
@@ -2927,7 +2980,7 @@ function calStateDot(state){
 
 function calNameChip(text, state, title, ty){
   const chip = document.createElement('div');
-  // Always in its job's colour with a dot at the right for where it's up to
+  // Always in its job's color with a dot at the right for where it's up to
   // (Nov 1). A work order with a filter clean or drain in it is tagged "WO FC"
   // or "WO PD": it's coloured as a work order. (That combined tag used to miss
   // the colours and fall back to a solid green chip with a tick; that's gone.)

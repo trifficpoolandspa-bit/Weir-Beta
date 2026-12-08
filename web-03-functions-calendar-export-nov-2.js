@@ -597,7 +597,10 @@ function openWorkCalendar(startDay, stayHere){
     };
     const textCell = (text, muted)=>{
       const s = document.createElement('span');
-      s.style.cssText = 'min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;' + (muted ? 'color:var(--muted);' : '');
+      // Too long for its column: it slides across rather than being cut (Dec 7),
+      // the same as the names beside it
+      s.className = 'pd-scroll-name';
+      s.style.cssText = 'min-width:0;overflow:hidden;white-space:nowrap;' + (muted ? 'color:var(--muted);' : '');
       s.textContent = text; s.title = text;
       return s;
     };
@@ -1325,28 +1328,53 @@ function wcalOpenForm(kind, iso, onSaved, preset){
   // Into the window: no tabs above it, no Clear or Customize email below
   const hidden = [];
   const hide = id=>{ const el = document.getElementById(id); if(el){ hidden.push([el, el.style.display]); el.style.display = 'none'; } };
-  ['wcFormHeading', 'wcTypeToggle', 'wcViewControl', 'wcTaskHeading', 'btnCustomizeQuoteEmail', 'btnClearWorkOrder', 'btnClearTask'].forEach(hide);
+  ['wcFormHeading', 'wcTypeToggle', 'wcViewControl', 'wcTaskHeading', 'btnCustomizeQuoteEmail', 'btnClearWorkOrder', 'btnClearTask',
+   'wcQuoteNumber'].forEach(hide);   // the number is on the heading line here (Dec 7)
   const overlay = document.createElement('div');
   overlay.className = 'confirm-overlay';
   const panel = document.createElement('div');
   panel.className = 'confirm-box';
-  panel.style.cssText = 'max-width:640px;width:100%;max-height:88vh;overflow-y:auto;text-align:left;padding:20px;';
+  // The heading stays at the top and the buttons at the bottom; only the form
+  // between them scrolls, so the buttons can be pressed at any time (Dec 7)
+  panel.style.cssText = 'max-width:640px;width:100%;max-height:88vh;overflow:hidden;text-align:left;padding:20px;'
+    + 'display:flex;flex-direction:column;';
   const h = document.createElement('h3');
-  h.style.cssText = 'font-size:16px;margin:0 0 16px;';
-  h.textContent = isTask ? (preset && preset.heading ? preset.heading : 'New task') : 'New work order';
+  h.style.cssText = 'font-size:16px;margin:0 0 16px;flex:0 0 auto;display:flex;align-items:baseline;justify-content:space-between;gap:12px;';
+  const hText = document.createElement('span');
+  hText.textContent = isTask ? (preset && preset.heading ? preset.heading : 'New task') : 'New work order';
+  h.appendChild(hText);
+  // The number it will be given, on the same line, over on the right (Dec 7)
+  if(!isTask){
+    const num = document.createElement('span');
+    num.style.cssText = "font-family:'JetBrains Mono',monospace;font-size:13px;font-weight:600;color:var(--muted);flex:0 0 auto;white-space:nowrap;";
+    const shown = document.getElementById('wcQuoteNumber');
+    const already = shown ? String(shown.textContent || '').trim() : '';
+    try{ num.textContent = already || ('#' + quoteNumberText(nextWorkOrderNumber())); }catch(e){ num.textContent = already; }
+    num.title = 'The number this work order will be given';
+    h.appendChild(num);
+  }
   panel.appendChild(h);
   overlay.appendChild(panel);
   document.body.appendChild(overlay);
   // A little room on every side, so a focused box's green edge isn't cut off by the window (Nov 9)
   formCard.style.cssText = 'display:block;border:none;padding:6px 5px 8px;margin:0;box-shadow:none;background:transparent;';
-  panel.appendChild(formCard);
+  const scrollPart = document.createElement('div');
+  scrollPart.style.cssText = 'flex:1 1 auto;overflow-y:auto;min-height:0;margin:0 -20px;padding:0 20px;';
+  panel.appendChild(scrollPart);
+  scrollPart.appendChild(formCard);
   // Cancel at the end of the form's own buttons
   const cancel = document.createElement('button');
   cancel.type = 'button';
   cancel.className = 'btn btn-ghost';
   cancel.style.cssText = 'width:auto;';
   cancel.textContent = 'Cancel';
-  saveBtn.parentNode.appendChild(cancel);
+  const btnRow = saveBtn.parentNode;
+  btnRow.appendChild(cancel);
+  // The form's own button row comes out of the scrolling part and sits at the
+  // bottom of the window; put back exactly where it was when this closes
+  const rowHome = btnRow.parentNode, rowNext = btnRow.nextSibling, rowCss = btnRow.style.cssText;
+  btnRow.style.cssText = rowCss + ';flex:0 0 auto;margin:0;padding-top:14px;border-top:1px solid var(--line);background:#fff;';
+  panel.appendChild(btnRow);
   // Saved: a new visit or task appears, and the window closes
   const count = ()=> isTask ? (tasks || []).length : (lsGet('scheduledWorkOrders') || []).length;
   let before = 0;
@@ -1361,6 +1389,8 @@ function wcalOpenForm(kind, iso, onSaved, preset){
     saveBtn.removeEventListener('click', onBefore, true);
     saveBtn.removeEventListener('click', onAfter);
     cancel.remove();
+    btnRow.style.cssText = rowCss;
+    if(rowNext && rowNext.parentNode === rowHome) rowHome.insertBefore(btnRow, rowNext); else rowHome.appendChild(btnRow);
     if(isTask) clearTaskForm(); else resetWorkOrderForm();
     hidden.forEach(([el, d]) => { el.style.display = d; });
     formCard.style.cssText = prevCss;
@@ -2291,8 +2321,9 @@ async function openFilterEmailEditor(onSaved){
     + 'display:flex;align-items:center;justify-content:center;z-index:210;padding:18px;';
 
   const card = document.createElement('div');
+  // The buttons stay put at the bottom and only the email itself scrolls (Dec 7)
   card.style.cssText = 'background:#fff;border-radius:14px;padding:20px;max-width:560px;'
-    + 'width:100%;max-height:86vh;overflow-y:auto;';
+    + 'width:100%;max-height:86vh;overflow:hidden;display:flex;flex-direction:column;';
 
   card.innerHTML = '<h2 style="margin:0 0 6px;">Edit the filter clean email</h2>'
     + '<p style="font-size:12.5px;color:var(--muted);margin:0 0 14px;">'
@@ -2335,9 +2366,16 @@ async function openFilterEmailEditor(onSaved){
   body.addEventListener('input', drawPreview);
   drawPreview();
 
+  // Everything above the buttons becomes the part that scrolls. The side padding
+  // moves onto it so a scroll bar sits at the card's edge, not inside the text.
+  const scrollPart = document.createElement('div');
+  scrollPart.style.cssText = 'flex:1 1 auto;overflow-y:auto;min-height:0;margin:0 -20px;padding:0 20px;';
+  while(card.firstChild) scrollPart.appendChild(card.firstChild);
+  card.appendChild(scrollPart);
+
   const row = document.createElement('div');
   row.className = 'btn-row';
-  row.style.marginTop = '16px';
+  row.style.cssText = 'flex:0 0 auto;margin:0;padding-top:14px;border-top:1px solid var(--line);background:#fff;';
 
   const save = document.createElement('button');
   save.className = 'btn btn-primary';
